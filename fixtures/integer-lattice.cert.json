@@ -1,0 +1,119 @@
+{
+  "claim": {
+    "class": "bit-identical"
+  },
+  "claim_class": "bit-identical",
+  "derived": {
+    "divergence": {
+      "max_abs_error": 0.0,
+      "ulps": 0.0
+    }
+  },
+  "integrity": "76b036fcc3f6e4143961f4c2eba3ac1cd3313ec8b7e15e4fa7cb48853a32e2d5",
+  "kind": "certificate",
+  "measurements": {
+    "devices": [
+      {
+        "name": "VM",
+        "sha256": "bee535966825555082016eb92b40dee1cbfed186cd4bc884505ef3c358bc1f42",
+        "values": [
+          124,
+          -38,
+          271,
+          89,
+          -512,
+          1024,
+          7,
+          -19,
+          340,
+          -256,
+          88,
+          13
+        ]
+      },
+      {
+        "name": "Thor",
+        "sha256": "bee535966825555082016eb92b40dee1cbfed186cd4bc884505ef3c358bc1f42",
+        "values": [
+          124,
+          -38,
+          271,
+          89,
+          -512,
+          1024,
+          7,
+          -19,
+          340,
+          -256,
+          88,
+          13
+        ]
+      },
+      {
+        "name": "ProArt",
+        "sha256": "bee535966825555082016eb92b40dee1cbfed186cd4bc884505ef3c358bc1f42",
+        "values": [
+          124,
+          -38,
+          271,
+          89,
+          -512,
+          1024,
+          7,
+          -19,
+          340,
+          -256,
+          88,
+          13
+        ]
+      },
+      {
+        "name": "Oracle",
+        "sha256": "bee535966825555082016eb92b40dee1cbfed186cd4bc884505ef3c358bc1f42",
+        "values": [
+          124,
+          -38,
+          271,
+          89,
+          -512,
+          1024,
+          7,
+          -19,
+          340,
+          -256,
+          88,
+          13
+        ]
+      },
+      {
+        "name": "Uno Q",
+        "sha256": "bee535966825555082016eb92b40dee1cbfed186cd4bc884505ef3c358bc1f42",
+        "values": [
+          124,
+          -38,
+          271,
+          89,
+          -512,
+          1024,
+          7,
+          -19,
+          340,
+          -256,
+          88,
+          13
+        ]
+      }
+    ]
+  },
+  "provenance": {
+    "note": "Fleet exact-training record (constraint-native paper 09): bit-identical across VM/Thor/ProArt/Oracle/Uno Q, checksum c5f49c25a695a2e6. Integer arithmetic is bit-identical BY CONSTRUCTION; this fixture demonstrates the verifier, it is not a finding.",
+    "values_note": "Recorded final integer weight vector as shipped in this package's fixture record."
+  },
+  "schema": "determinism-cert",
+  "schema_version": "1.0",
+  "subject": {
+    "artefact": "integer-lattice training final weights (exact integer arithmetic)",
+    "source_checksum": "c5f49c25a695a2e6"
+  },
+  "verdict": "PASS"
+}

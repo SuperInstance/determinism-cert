@@ -1,0 +1,106 @@
+{
+  "claim": {
+    "class": "bit-identical"
+  },
+  "claim_class": "bit-identical",
+  "kind": "measurement-record",
+  "measurements": {
+    "devices": [
+      {
+        "name": "VM",
+        "values": [
+          124,
+          -38,
+          271,
+          89,
+          -512,
+          1024,
+          7,
+          -19,
+          340,
+          -256,
+          88,
+          13
+        ]
+      },
+      {
+        "name": "Thor",
+        "values": [
+          124,
+          -38,
+          271,
+          89,
+          -512,
+          1024,
+          7,
+          -19,
+          340,
+          -256,
+          88,
+          13
+        ]
+      },
+      {
+        "name": "ProArt",
+        "values": [
+          124,
+          -38,
+          271,
+          89,
+          -512,
+          1024,
+          7,
+          -19,
+          340,
+          -256,
+          88,
+          13
+        ]
+      },
+      {
+        "name": "Oracle",
+        "values": [
+          124,
+          -38,
+          271,
+          89,
+          -512,
+          1024,
+          7,
+          -19,
+          340,
+          -256,
+          88,
+          13
+        ]
+      },
+      {
+        "name": "Uno Q",
+        "values": [
+          124,
+          -38,
+          271,
+          89,
+          -512,
+          1024,
+          7,
+          -19,
+          340,
+          -256,
+          88,
+          13
+        ]
+      }
+    ]
+  },
+  "provenance": {
+    "note": "Fleet exact-training record (constraint-native paper 09): bit-identical across VM/Thor/ProArt/Oracle/Uno Q, checksum c5f49c25a695a2e6. Integer arithmetic is bit-identical BY CONSTRUCTION; this fixture demonstrates the verifier, it is not a finding.",
+    "values_note": "Recorded final integer weight vector as shipped in this package's fixture record."
+  },
+  "schema": "determinism-cert",
+  "schema_version": "1.0",
+  "subject": {
+    "artefact": "integer-lattice training final weights (exact integer arithmetic)",
+    "source_checksum": "c5f49c25a695a2e6"
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "claim": {
+    "class": "bit-identical"
+  },
+  "claim_class": "bit-identical",
+  "kind": "measurement-record",
+  "measurements": {
+    "devices": [
+      {
+        "name": "device-A-ieee-denormal",
+        "values": [
+          5.877471754111438e-39
+        ]
+      },
+      {
+        "name": "device-B-flush-to-zero",
+        "values": [
+          0.0
+        ]
+      },
+      {
+        "name": "device-C-ieee-denormal",
+        "values": [
+          5.877471754111438e-39
+        ]
+      }
+    ]
+  },
+  "provenance": {
+    "note": "One device flushes the denormal result to zero (FTZ), the others keep it. Actual divergence: max_abs_error 5.877471754111438e-39."
+  },
+  "schema": "determinism-cert",
+  "schema_version": "1.0",
+  "subject": {
+    "artefact": "float32 underflow step: halving the smallest normal float32 (paper-13-style underflow)"
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "claim": {
+    "bound": {
+      "type": "max_abs_error",
+      "value": 1e-38
+    },
+    "class": "bounded-agreement"
+  },
+  "claim_class": "bounded-agreement",
+  "derived": {
+    "divergence": {
+      "max_abs_error": 5.877471754111438e-39,
+      "ulps": 4503599627370496.0
+    }
+  },
+  "integrity": "4040a605add0dce8afb5b7db8f65d01390e1f1cfff583e5fac62fb9060ccd677",
+  "kind": "certificate",
+  "measurements": {
+    "devices": [
+      {
+        "name": "device-A-ieee-denormal",
+        "sha256": "4146263b31a80e533189be4d01a0041fd6d89896aa550801797d400802fd09d4",
+        "values": [
+          5.877471754111438e-39
+        ]
+      },
+      {
+        "name": "device-B-flush-to-zero",
+        "sha256": "37aed087d1cfac1ac1185c1622819ee5100567b178df43d6c00e8a7db4bc244b",
+        "values": [
+          0.0
+        ]
+      },
+      {
+        "name": "device-C-ieee-denormal",
+        "sha256": "4146263b31a80e533189be4d01a0041fd6d89896aa550801797d400802fd09d4",
+        "values": [
+          5.877471754111438e-39
+        ]
+      }
+    ]
+  },
+  "provenance": {
+    "note": "One device flushes the denormal result to zero (FTZ), the others keep it. Actual divergence: max_abs_error 5.877471754111438e-39."
+  },
+  "schema": "determinism-cert",
+  "schema_version": "1.0",
+  "subject": {
+    "artefact": "float32 underflow step: halving the smallest normal float32 (paper-13-style underflow)"
+  },
+  "verdict": "PASS"
+}
