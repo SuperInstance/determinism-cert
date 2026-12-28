@@ -56,10 +56,13 @@ a rename in `core._schema_errors`/`issue`, not a redesign.
 
 ## Fixtures (recorded data, shipped in `fixtures/`)
 
-1. **Positive — integer-lattice training.** Final integer weights
-   reported identically by VM, Thor, ProArt, Oracle and Uno Q; fleet
-   record checksum `c5f49c25a695a2e6` (constraint-native paper 09 /
-   exact-training records). Verifies PASS at `bit-identical`.
+1. **Positive — integer-lattice training.** Integer state trajectory
+   (`state_bits_per_100`, counters included) reported identically in
+   the paper-09 experiment files for VM, Thor, ProArt, Oracle and
+   Orin, each carrying checksum `c5f49c25a695a2e6`. (The float loss
+   curve in the same files differs in last-ULP digits and is *not*
+   part of the certified values; the programme summary listed the
+   fifth device as Uno Q — the fixture follows the experiment files.) Verifies PASS at `bit-identical`.
    **Honesty note:** integer arithmetic is bit-identical *by
    construction* — this fixture demonstrates the verifier, it is not
    a finding about training in general.
