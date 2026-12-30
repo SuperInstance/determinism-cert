@@ -1,0 +1,18 @@
+[package]
+name = "determinism-cert"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+license = "MIT"
+description = "Zero-dependency Rust issuer/verifier for cert-envelope v2 determinism certificates (in-toto Statement v1 + DSSE): claim-classed cross-device consistency with re-derived verdicts"
+repository = "https://github.com/SuperInstance/determinism-cert"
+readme = "README.md"
+keywords = ["determinism", "attestation", "in-toto", "certificates", "reproducibility"]
+categories = ["cryptography::cryptocurrencies", "data-structures"]
+
+[[bin]]
+name = "dcert"
+path = "src/main.rs"
+
+[profile.release]
+lto = true
