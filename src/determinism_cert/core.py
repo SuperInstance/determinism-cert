@@ -2,6 +2,7 @@
 from __future__ import annotations
 import hashlib, json, math
 from dataclasses import dataclass, field
+from importlib import resources
 from pathlib import Path
 
 PREDICATE_TYPE = "https://superinstance.dev/attestation/determinism/v1"
@@ -18,7 +19,9 @@ class Result:
     checks: list = field(default_factory=list); errors: list = field(default_factory=list)
 
 def load_json(path):
-    return json.loads(Path(path).read_text(encoding="utf-8"))
+    """Read a JSON document. The file handle is always closed."""
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh)
 
 def canonical(obj) -> str:
     return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
@@ -134,3 +137,27 @@ def verify_intoto_statement(stmt) -> Result:
     subj = (stmt.get("subject") or [{}])[0].get("digest", {}).get("sha256")
     if subj != pred.get("integrity"): errors.append("subject digest does not match the predicate certificate integrity")
     return Result(not errors, r.derived_verdict, r.checks, errors)
+
+# ------------------------------------------------------------------ fixtures
+def fixtures_dir() -> Path:
+    """Directory holding the fixture certificates shipped inside the package."""
+    return Path(resources.files("determinism_cert").joinpath("fixtures"))
+
+def fixture_names() -> list:
+    """Sorted names of the packaged fixture files."""
+    return sorted(p.name for p in fixtures_dir().iterdir() if p.name.endswith(".json"))
+
+def fixture_path(name) -> Path:
+    """Path of a packaged fixture file.
+
+    `name` may be a bare file name ("integer-lattice.cert.json") or a
+    ".cert.json" / ".measurement.json" stem ("integer-lattice").
+    """
+    if not name.endswith(".json"):
+        for suffix in (".cert.json", ".measurement.json"):
+            candidate = fixtures_dir() / (name + suffix)
+            if candidate.exists(): return candidate
+        raise FileNotFoundError(name)
+    path = fixtures_dir() / name
+    if not path.exists(): raise FileNotFoundError(name)
+    return path

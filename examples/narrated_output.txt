@@ -1,0 +1,5 @@
+float32-underflow-bitidentical.cert.json: valid=True derived_verdict=FAIL
+float32-underflow-loose-bound.cert.json: valid=True derived_verdict=PASS
+float32-underflow-tight-bound.cert.json: valid=True derived_verdict=FAIL
+integer-lattice.cert.json: valid=True derived_verdict=PASS
+All fixture certificates are valid; verdicts are re-derived, not trusted.

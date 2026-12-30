@@ -74,13 +74,26 @@ a rename in `core._schema_errors`/`issue`, not a redesign.
    divergence), and PASSes only at a looser bound (1e-38) — the real
    proof that the verifier discriminates.
 
+## Install
+
+```bash
+pip install determinism-cert                   # installs the `determinism-cert` console script
+# or run without installing:
+PYTHONPATH=src python3 -m determinism_cert --help
+```
+
+## Tests
+
+```bash
+python3 -m pytest -q tests
+```
+
 ## Use
 
 ```bash
-pip install determinism-cert
-determinism-cert verify fixtures/integer-lattice.cert.json
+determinism-cert verify path/to/cert.json
 determinism-cert issue path/to/measurement.json > cert.json
-determinism-cert intoto fixtures/integer-lattice.cert.json > statement.json
+determinism-cert intoto path/to/cert.json > statement.json
 determinism-cert verify statement.json   # in-toto form verifies too
 ```
 
@@ -90,9 +103,17 @@ r = verify_certificate(load_json("cert.json"))
 r.ok, r.derived_verdict, r.checks, r.errors
 ```
 
-Runnable examples: `examples/verify_fixtures.py`,
-`examples/make_cert.py`, and a narrated walkthrough in
-`examples/narrated/`. Agents: read `AGENTS.md`.
+The fixture certificates ship inside the package, so they are reachable from
+an installed copy:
+
+```python
+from determinism_cert import fixture_path, load_json, verify_certificate
+cert = load_json(fixture_path("integer-lattice.cert.json"))
+verify_certificate(cert).derived_verdict   # 'PASS'
+```
+
+Runnable examples: `examples/verify_fixtures.py` and
+`examples/make_cert.py`. Agents: read `AGENTS.md`.
 
 ## Non-claims
 

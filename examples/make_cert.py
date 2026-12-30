@@ -2,8 +2,8 @@
 import json, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
-from determinism_cert import issue, load_json, verify_certificate
-rec = load_json(Path(__file__).parent.parent / "fixtures" / "float32-underflow-loose-bound.measurement.json")
+from determinism_cert import fixture_path, issue, load_json, verify_certificate
+rec = load_json(fixture_path("float32-underflow-loose-bound.measurement.json"))
 cert = issue(rec)
 print(json.dumps({"verdict": cert["verdict"], "divergence": cert["derived"]["divergence"]}, indent=2))
 r = verify_certificate(cert); assert r.ok and r.derived_verdict == "PASS"; print("verified:", r.derived_verdict)

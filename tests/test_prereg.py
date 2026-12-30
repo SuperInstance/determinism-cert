@@ -1,9 +1,15 @@
 """Pre-registered tests — see docs/PREREG.md. Written after PREREG, before release."""
-import copy, json, sys
+import json, sys
 from pathlib import Path
-from determinism_cert import issue, load_json, verify_certificate, to_intoto_statement, verify_intoto_statement
-FIX = Path(__file__).parent.parent / "fixtures"
-def load(n): return load_json(FIX / n)
+
+from determinism_cert import (fixture_path, issue, load_json, verify_certificate,
+                              to_intoto_statement, verify_intoto_statement)
+
+
+def load(n):
+    """Load a packaged fixture by file name or by stem."""
+    return load_json(fixture_path(n))
+
 
 def test_positive_verifies_bit_identical():
     r = verify_certificate(load("integer-lattice.cert.json")); assert r.ok, r.errors; assert r.derived_verdict == "PASS"
@@ -35,7 +41,8 @@ def test_intoto_roundtrip_and_wrong_type_rejected():
     stmt["predicateType"] = "https://example.invalid/other/v1"; assert not verify_intoto_statement(stmt).ok
 def test_stdlib_only():
     import ast
-    src = Path(__file__).parent.parent / "src" / "determinism_cert"
+    import determinism_cert
+    src = Path(determinism_cert.__file__).parent
     for py in src.glob("*.py"):
         for node in ast.walk(ast.parse(py.read_text())):
             mods = []
