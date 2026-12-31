@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.1.3 — 2026-12-30
+
+### Fixed: float shortest-form TIE digit in the canonical writer
+
+- Both float-emitting paths — `json::write_canon` (reached by
+  provenance/annotations floats, allowed since 0.1.2) and the `tape` module
+  writer — used Rust std `Display`, which rounds an exact shortest-form
+  decimal midpoint UP: quilt canonical-vectors case 40 (upstream 971f9f1,
+  jb0-conformance-differential.md §3.1) emitted `574536394552473.3` where
+  ryū / CPython `repr` / tape.py take the round-half-EVEN
+  `574536394552473.2`.
+- Fix: shared `json::half_even_tie_digit` (exact midpoint test, no bignum;
+  same algorithm as fleet-cell 0.2.1 / fleet-evidence 0.1.2; validated vs
+  CPython `repr()` on 2.4M doubles, 0 mismatches).
+- UNCHANGED by design (do not confuse with this fix): E030 still REFUSES
+  floats in claim-verdict data (the differential's VECTOR-SEMANTICS class —
+  those cases stay non-conforming); the float-marker drop on int-valued
+  floats (`40.0` → `40`) and non-ASCII escaping stay as documented.
+  Canonical agreement on quilt's 43 main vectors moves 15/43 → **16/43**
+  (exactly the tie case; every other vector byte-identical to 0.1.2 —
+  new `tests/canonical_vectors.rs` pins all 43 outputs).
+- Existing certificates/tapes unaffected: fixture interop suites verify
+  unchanged; only values at exact tie midpoints (never emitted in identical
+  form by Python) change.
 ## 0.1.2 — 2026-12-30
 
 Cert-lane 2026-12-30 friction fixes (EXPERIENCE.md items 3, 6, 7). Tape

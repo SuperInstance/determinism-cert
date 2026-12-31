@@ -123,7 +123,18 @@ fn write_canon(v: &Json, out: &mut String) {
         }
         Json::Float(f) => {
             // Unreachable in validated documents; kept for the type system.
-            let _ = write!(out, "{f}");
+            // Free-form subtrees (provenance/annotations) DO reach this path —
+            // 0.1.3: at an exact shortest-form decimal midpoint Rust Display
+            // rounds up (odd digit) while ryū / CPython repr take the EVEN
+            // digit (jb0-conformance-differential.md §3.1, canonical-vectors
+            // case 40). A true tie forces a fractional positional form, so
+            // `{f}` always ends at the final significant digit here.
+            let mut s = format!("{f}");
+            if let Some(d) = half_even_tie_digit(f.abs()) {
+                s.pop();
+                s.push((b'0' + d) as char);
+            }
+            out.push_str(&s);
         }
         Json::Str(s) => esc(out, s),
         Json::Arr(items) => {
@@ -151,6 +162,70 @@ fn write_canon(v: &Json, out: &mut String) {
             out.push('}');
         }
     }
+}
+
+/// David Gay / ryū tie correction — the same fix as fleet-cell 0.2.1
+/// (`fleet-cell/src/json.rs::tie_even_digit`) and fleet-evidence 0.1.2
+/// (`fleet-evidence/src/tape.rs::half_even_tie_digit`), ported for this
+/// crate's Display-based canonical writer. For a positive finite double whose
+/// shortest round-trip form sits exactly at the decimal midpoint between the
+/// two adjacent forms (e.g. the double nearest `574536394552473.2` is exactly
+/// `574536394552473.25`), Rust std rounds the half up and Display ends in the
+/// odd digit; ryū and CPython `repr` round half to even. Returns the
+/// replacement final digit for a true tie, None otherwise. The midpoint test
+/// is exact and bignum-free: with `ax = m * 2^e2`, `m` odd, the tie fires iff
+/// `-(e2 + trailing_zeros(m)) == ndigits + 1 - decpt`; then exactly one
+/// even-digit neighbor round-trips back to ax. Validated against CPython
+/// `repr()` on 2.4M doubles (0 mismatches). Provenance/annotation floats are
+/// the only documents reaching this (E030 still refuses floats in claim
+/// data — unchanged, jb0-conformance-differential.md §2.1 VECTOR-SEMANTICS).
+pub(crate) fn half_even_tie_digit(ax: f64) -> Option<u8> {
+    if !(ax > 0.0) || !ax.is_finite() {
+        return None;
+    }
+    let e = format!("{:e}", ax); // shortest round-trip: "d[.ddd]eEX"
+    let (mant, exps) = e.split_once('e')?;
+    let exp: i32 = exps.parse().ok()?;
+    let digits: String = mant.chars().filter(|c| *c != '.').collect();
+    let digits = digits.trim_end_matches('0').to_string();
+    if digits.is_empty() {
+        return None;
+    }
+    let decpt = exp + 1;
+    let last = *digits.as_bytes().last().unwrap();
+    if !matches!(last, b'1' | b'3' | b'5' | b'7' | b'9') {
+        return None; // even final significant digit: std already matches repr
+    }
+    let d = (last - b'0') as i32;
+    let bits = ax.to_bits();
+    let raw_exp = ((bits >> 52) & 0x7ff) as i32;
+    let (m, e2) = if raw_exp == 0 {
+        (bits & ((1u64 << 52) - 1), -1074i32)
+    } else {
+        (bits | (1u64 << 52), raw_exp - 1075)
+    };
+    if m == 0 {
+        return None;
+    }
+    let den = -(e2 + m.trailing_zeros() as i32);
+    if den != digits.len() as i32 + 1 - decpt {
+        return None; // not a midpoint: the shortest form is unique
+    }
+    let mut hits = 0usize;
+    let mut pick = 0u8;
+    for nd in [d - 1, d + 1] {
+        if nd < 0 || nd > 9 {
+            continue;
+        }
+        let mut cand = digits.clone();
+        cand.pop();
+        cand.push((b'0' + nd as u8) as char);
+        if format!("{}e{}", cand, decpt - digits.len() as i32).parse::<f64>() == Ok(ax) {
+            hits += 1;
+            pick = nd as u8;
+        }
+    }
+    if hits == 1 { Some(pick) } else { None } // ambiguous (never observed): keep std
 }
 
 /// Strict mirror of Python's `check_no_floats`: no floats anywhere, no

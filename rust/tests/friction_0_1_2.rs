@@ -105,7 +105,7 @@ fn cli_version_and_help_exit_zero() {
     let out = bin().arg("--version").output().unwrap();
     assert_eq!(out.status.code(), Some(0), "--version must exit 0");
     let s = String::from_utf8_lossy(&out.stdout);
-    assert!(s.contains("dcert") && s.contains("0.1.2"), "{s}");
+    assert!(s.contains("dcert") && s.contains(env!("CARGO_PKG_VERSION")), "{s}");
     let out = bin().arg("--help").output().unwrap();
     assert_eq!(out.status.code(), Some(0));
     assert!(String::from_utf8_lossy(&out.stdout).contains("USAGE"));

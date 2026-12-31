@@ -105,7 +105,14 @@ impl Json {
                 } else if f.is_infinite() {
                     o.push_str(if *f > 0.0 { "Infinity" } else { "-Infinity" });
                 } else {
-                    let s = format!("{}", f); // Rust Display: shortest round-trip
+                    let mut s = format!("{}", f); // Rust Display: shortest round-trip
+                    // 0.1.3: ryū/CPython-repr half-EVEN tie digit at exact
+                    // shortest-form midpoints — same fix as the crate's
+                    // json.rs writer (jb0-conformance-differential.md §3.1).
+                    if let Some(d) = crate::json::half_even_tie_digit(f.abs()) {
+                        s.pop();
+                        s.push((b'0' + d) as char);
+                    }
                     o.push_str(&s);
                     if !s.contains('.') && !s.contains('e') && !s.contains('E') {
                         o.push_str(".0"); // Python repr keeps the decimal point
