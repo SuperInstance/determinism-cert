@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.1.2 — 2026-12-30
+
+Cert-lane 2026-12-30 friction fixes (EXPERIENCE.md items 3, 6, 7). Tape
+module untouched; tape interop suite stays green.
+
+- **E030 boundary scoped to claim data** (friction #3): floats (and
+  integers beyond 2^53-1, E031) remain BANNED in every field that
+  participates in verdict re-derivation — `claim`, `verdict`, `artefact`,
+  `devices` (incl. per-device values), `control` — but are now ALLOWED
+  inside free-form subtrees rooted at a `provenance` or `annotations` key
+  (any depth), which the validator never reads numerically. The cert lane
+  can record `"timings_s": {"thor": 0.199}` instead of stringifying.
+  Canonical payload rendering of such floats is byte-stable within the
+  normal operating range (~1e-6..1e15); certificates that the Python
+  sibling must verify should still use decimal strings (Python's
+  `check_no_floats` refuses all floats — this is an intentional Rust-side
+  metadata relaxation). New json API: `check_exact_doc` / `is_freeform_key`;
+  strict `check_exact` is kept unchanged.
+- **Unified exit codes** (friction #6): ONE mapping — 0 ok; 1 verification
+  failure or SEMANTIC merge failure (E700 digest conflict AND M060/M061
+  merge refusals, both printed as `CONFLICT: …`); 2 usage, I/O, or body
+  content validation at issue (E005/E010/E030/E060 …); 3 unsigned under
+  `--require-signature`. 0.1.1 exited 2 on M060, which read as usage/IO.
+- **`dcert --version` / `-V`** prints `dcert <semver>` rc 0; `--help` / `-h`
+  prints usage rc 0 (friction #7; fleet convention, matches fleet-cell).
+- New regression suite `tests/friction_0_1_2.rs`: library tests for the
+  float boundary (allow + ban paths), CLI tests for --version/--help,
+  end-to-end provenance-float issue→verify, and E700/M060 both exiting 1.
+
 ## 0.1.1 — 2026-12-30
 
 ### Fixed (HIGH): tape module re-synced with fleet-evidence 0.1.1 canonical tape.py-compatible format

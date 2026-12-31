@@ -24,9 +24,20 @@ certificate; the stored verdict is checked (V020), never trusted.
 ```text
 dcert issue BODY.json -o CERT.json [--tape PATH]     # also: --from-results alias
 dcert verify CERT.json [...] [--require-signature]
-dcert merge A.json B.json -o OUT.json                 # E700 conflict -> exit 1
+dcert merge A.json B.json -o OUT.json                 # semantic failure -> exit 1
 dcert explain CERT.json
+dcert --version | --help                                # name semver / usage, rc 0
 ```
+
+Value discipline (0.1.2 boundary): floats and integers beyond 2^53-1 are
+refused (E030/E031) in every field the verifier re-derives numerically —
+`claim`, `verdict`, `artefact`, `devices` (incl. per-device values),
+`control`. They are **allowed** inside free-form subtrees rooted at a
+`provenance` or `annotations` key (any depth) — timing values like
+`"timings_s": {"thor": 0.199}` are metadata, not claim data. Canonical
+rendering of such floats is byte-stable in the normal operating range
+(~1e-6..1e15); certificates the Python sibling must verify should still use
+decimal strings (Python's own `check_no_floats` refuses all floats).
 
 `BODY.json` is the fleet results block: the predicate without
 `schema`/`verdict` — `claim`, `artefact {name,dtype,count,by_construction}`,
@@ -37,8 +48,11 @@ embedded. `--tape` appends a hash-chained witness line
 (`{seq,ts,measurement,prev_hash,sha256}`, the fleet tape format copied from
 `fleet-evidence`, see PROVENANCE).
 
-Exit codes: 0 ok, 1 verification failure / merge conflict, 2 usage or I/O,
-3 content-ok but no trusted signature under `--require-signature`.
+Exit codes (one unified mapping since 0.1.2): **0** ok; **1** verification
+failure or semantic merge failure — E700 digest conflict **and** M060/M061
+merge refusals both exit 1 (`CONFLICT: …` on stderr); **2** usage, I/O, or
+body content validation at issue (E005/E010/E030/E060 …); **3** content-ok
+but no trusted signature under `--require-signature`.
 
 ## Library
 

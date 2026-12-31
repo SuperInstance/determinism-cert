@@ -9,7 +9,7 @@
 use crate::base64;
 use crate::envelope;
 use crate::exact::{self, DType};
-use crate::json::{check_exact, Json, parse_json};
+use crate::json::{check_exact_doc, Json, parse_json};
 use crate::sha256::sha256_hex;
 
 pub const SCHEMA: &str = "determinism-cert/2";
@@ -429,7 +429,7 @@ pub fn issue(body: &Json) -> Result<(Json, Vec<u8>), String> {
         .collect();
     fields.push(("schema".into(), jstr(SCHEMA)));
     let mut pred = Json::Obj(fields);
-    check_exact(&pred, "$.predicate")?;
+    check_exact_doc(&pred, "$.predicate")?;
     let derived = validate_and_derive(&pred)?;
     if let Json::Obj(fs) = &mut pred {
         fs.push(("verdict".into(), derived));

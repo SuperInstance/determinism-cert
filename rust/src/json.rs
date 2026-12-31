@@ -153,23 +153,62 @@ fn write_canon(v: &Json, out: &mut String) {
     }
 }
 
-/// Mirror of Python's `check_no_floats`: no floats anywhere, no integer
-/// beyond 2^53-1.
+/// Strict mirror of Python's `check_no_floats`: no floats anywhere, no
+/// integer beyond 2^53-1. Kept as the strict variant; whole-predicate
+/// validation uses [`check_exact_doc`] (0.1.2 free-form exemption).
 pub fn check_exact(v: &Json, path: &str) -> Result<(), String> {
+    check(v, path, false, false)
+}
+
+/// Object keys whose subtrees are operator metadata, not claim data.
+pub fn is_freeform_key(k: &str) -> bool {
+    k == "provenance" || k == "annotations"
+}
+
+/// Whole-predicate exactness check with the 0.1.2 boundary (cert-lane
+/// friction #3): floats and wide integers stay BANNED (E030/E031) in every
+/// field that participates in verdict re-derivation or canonical payload
+/// bytes the verifier reads numerically — `claim`, `verdict`, `artefact`,
+/// `devices`, `control` (including per-device values) — but are ALLOWED
+/// inside the free-form subtrees rooted at a `provenance` or `annotations`
+/// key, at any depth. Those subtrees are never read by the validator, so
+/// their numeric rendering cannot change a re-derived verdict; the cert lane
+/// needs real timing values there.
+///
+/// Cross-implementation caveat: CPython `repr` and this crate's canonical
+/// emitter render ordinary floats byte-identically (~1e-6..1e15); for
+/// certificates the Python sibling must validate, decimal strings remain the
+/// interoperable form (Python's own `_envelope.check_no_floats` still refuses
+/// ALL floats). This is an intentional Rust-side relaxation for metadata.
+pub fn check_exact_doc(v: &Json, path: &str) -> Result<(), String> {
+    check(v, path, false, true)
+}
+
+/// `free` marks the current subtree as operator metadata (inside a
+/// provenance/annotations key); `exempt` enables the free-form exemption at
+/// all — strict callers pass false and keep the 0.1.0 behaviour.
+fn check(v: &Json, path: &str, free: bool, exempt: bool) -> Result<(), String> {
     match v {
-        Json::Float(_) => Err(format!("E030 float at {path}; use an integer or a decimal string")),
-        Json::Int(i) if i.abs() > (1i128 << 53) - 1 => {
+        Json::Float(_)
+            if !free =>
+        {
+            Err(format!("E030 float at {path}; use an integer or a decimal string"))
+        }
+        Json::Int(i)
+            if !free && i.abs() > (1i128 << 53) - 1 =>
+        {
             Err(format!("E031 integer at {path} exceeds 2^53-1; use a string"))
         }
         Json::Arr(items) => {
             for (n, it) in items.iter().enumerate() {
-                check_exact(it, &format!("{path}[{n}]"))?;
+                check(it, &format!("{path}[{n}]"), free, exempt)?;
             }
             Ok(())
         }
         Json::Obj(fields) => {
             for (k, val) in fields {
-                check_exact(val, &format!("{path}.{k}"))?;
+                let child_free = free || (exempt && is_freeform_key(k));
+                check(val, &format!("{path}.{k}"), child_free, exempt)?;
             }
             Ok(())
         }

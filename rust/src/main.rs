@@ -13,8 +13,11 @@
 //! read, SHA-256'd, and (for ulp/abs claims) embedded. Paths resolve
 //! relative to the body file's directory.
 //!
-//! Exit codes: 0 ok; 1 verification failure or merge conflict; 2 usage or
-//! I/O error; 3 content ok but no trusted signature (with
+//! Exit codes (unified in 0.1.2 — one mapping): 0 ok; 1 verification
+//! failure or SEMANTIC merge failure (E700 digest conflict and M060/M061
+//! merge refusals both exit 1 — previously only E700 did, which read as
+//! usage/IO); 2 usage, I/O, or body-content validation at issue time
+//! (E005/E010/E030/E060 ...); 3 content ok but no trusted signature (with
 //! --require-signature; this crate never cryptographically checks, so any
 //! present signature counts as untrusted here).
 
@@ -253,7 +256,10 @@ fn cmd_merge(args: &[String]) -> i32 {
     let (env, _payload) = match cert::merge(&docs[0], &docs[1]) {
         Ok(v) => v,
         Err(e) => {
-            if e.starts_with("E700") {
+            // 0.1.2: all semantic merge failures — E700 digest conflict and
+            // M060/M061 predicate/control refusals — exit 1 (README "Exit
+            // codes"). rc=2 is usage/IO/content-validation only.
+            if e.starts_with("E700") || e.starts_with("M06") {
                 eprintln!("CONFLICT: {e}");
                 return 1;
             }
@@ -293,10 +299,23 @@ fn fail(e: impl std::fmt::Display) -> i32 {
     2
 }
 
+const USAGE: &str = r#"dcert — determinism certificates (cert-envelope v2 / determinism-cert/2)
+
+USAGE:
+    dcert issue BODY.json -o CERT.json [--tape PATH] [--from-results]
+    dcert verify CERT.json [...] [--require-signature]
+    dcert merge A.json B.json -o OUT.json
+    dcert explain CERT.json
+    dcert --version | --help
+
+EXIT CODES: 0 ok; 1 verification failure or semantic merge failure
+(E700 conflict, M060/M061 refusal); 2 usage, I/O, or body content
+validation at issue; 3 unsigned under --require-signature."#;
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some((cmd, rest)) = args.split_first() else {
-        eprintln!("usage: dcert issue|verify|merge|explain ...");
+        eprintln!("usage: dcert issue|verify|merge|explain ... [--version|-V]");
         return ExitCode::from(2);
     };
     let code = match cmd.as_str() {
@@ -304,8 +323,18 @@ fn main() -> ExitCode {
         "verify" => cmd_verify(rest),
         "merge" => cmd_merge(rest),
         "explain" => cmd_explain(rest),
+        // 0.1.2: fleet convention (fleet-cell / fleet-evidence): prints
+        // name semver, rc 0 (cert-lane friction #7).
+        "--version" | "-V" => {
+            println!("dcert {}", env!("CARGO_PKG_VERSION"));
+            0
+        }
+        "--help" | "-h" => {
+            println!("{USAGE}");
+            0
+        }
         _ => {
-            eprintln!("usage: dcert issue|verify|merge|explain ...");
+            eprintln!("usage: dcert issue|verify|merge|explain ... [--version|-V]");
             2
         }
     };

@@ -13,7 +13,7 @@
 //! authenticate signatures.
 
 use crate::base64;
-use crate::json::{check_exact, parse_json, Json};
+use crate::json::{check_exact_doc, parse_json, Json};
 
 pub const PAYLOAD_TYPE: &str = "application/vnd.in-toto+json";
 pub const STATEMENT_TYPE: &str = "https://in-toto.io/Statement/v1";
@@ -75,7 +75,7 @@ pub fn validate_statement(st: &Json) -> Result<(), String> {
     }
     let pred = st.get("predicate").and_then(|p| p.as_obj()).ok_or("E014 predicate must be a JSON object")?;
     let _ = pred;
-    check_exact(st.get("predicate").unwrap(), "$.predicate").map_err(|e| e.to_string())?;
+    check_exact_doc(st.get("predicate").unwrap(), "$.predicate").map_err(|e| e.to_string())?;
     Ok(())
 }
 
