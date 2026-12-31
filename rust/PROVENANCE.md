@@ -87,9 +87,14 @@ CUDA 13.5, driver 595.113):
   (`src/sha256.rs`), itself copied verbatim from `gguf-mmap` (MIT, same
   fleet); attribution header travels with it.
 - `src/tape.rs` — copied from `fleet-evidence` (`src/tape.rs`, MIT) with
-  this attribution; doctest fenced `ignore`. The tape line shape
+  this attribution; doctest fenced `ignore`. Re-synced at 0.1.1 to
+  `fleet-evidence` **0.1.1**'s canonical module: the tape line shape
   `{seq,ts,measurement,prev_hash,sha256}` is the fleet witness-tape format
-  (chain input `"{seq}\n{ts}\n{measurement}\n{prev_hash}"`).
+  — `sha256` over the canonical (sorted-key, compact, Python-`ensure_ascii`)
+  JSON of `{seq, ts, measurement, prev_hash}`, 0-based `seq`, genesis
+  `prev_hash` = 64 `0` chars. The 0.1.0 copy carried fleet-evidence 0.1.0's
+  pre-fix newline-joined chain input (`"{seq}\n{ts}\n{measurement}\n{prev_hash}"`),
+  which `verify_tape.py` rejects — see CHANGELOG 0.1.1.
 - `src/json.rs` parser — adapted from fleet sibling `fleet-cert`
   (`src/schema.rs`, MIT, zero-dep); canonical emitter and `check_exact`
   written here to match the Python `_envelope.canonical_json` /
