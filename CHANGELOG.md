@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.0 — 2027-01-01
+
+Optional Ed25519 DSSE signatures and exact f32/f64 abs re-derivation.
+
+- Optional cargo feature `sig` vendors SHA-512 and Ed25519 (RFC 8032) with
+  no third-party crates. Default issuance stays unsigned. Without a trusted
+  key, present signatures stay `untrusted`. With the feature and a trusted
+  public key, `verify_with_key` / `dcert verify --trusted-key` checks the
+  DSSE PAE and reports `verified` on a matching signature.
+- f32/f64 `abs` claims are re-derived exactly via dyadic-exact 0.1.0
+  `from_f32_bits` / `from_f64_bits`. An abs claim outside the exact bound
+  is a certifiable FAIL (`DC120`). The 0.1.4 E070 gap for those dtypes is
+  closed. Bitwise and ulp decode paths are unchanged.
+- Default-feature issue bytes for the five existing body fixtures match a
+  real 0.1.4 run.
+- Dual license files: LICENSE-MIT and LICENSE-APACHE.
+- `#![forbid(unsafe_code)]`.
+
 ## 0.1.4 — 2027-01-01
 
 Packaging + toolchain hygiene patch; behavior-preserving. Ships the full

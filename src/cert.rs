@@ -287,17 +287,22 @@ fn judge(cls: &Class, dtype: DType, devs: &[DevOut]) -> Result<(bool, Json, Opti
                 return Err("E067 ulp and abs claims need a numeric dtype".into());
             }
             let refs: Vec<&[u8]> = devs.iter().map(|d| d.raw.as_deref().unwrap()).collect();
-            let (d, idx) = exact::diameter(dtype, "abs", &refs)?;
-            let scale = exact::abs_scale(dtype).ok_or(format!(
-                "E070 Rust 0.1.0 re-derives abs claims only for f16 and integer dtypes; use the Python sibling for {}",
-                dtype_name(dtype)
-            ))?;
-            let shown = if d == exact::INF {
-                "inf".to_string()
+            let (shown, idx, ok) = if dtype == DType::F32 || dtype == DType::F64 {
+                exact::abs_f32_f64(dtype, &refs, *bp, *bk)?
             } else {
-                exact::fmt_scaled(d, scale)
+                let (d, idx) = exact::diameter(dtype, "abs", &refs)?;
+                let scale = exact::abs_scale(dtype).ok_or(format!(
+                    "E070 abs re-derivation is not defined for {}",
+                    dtype_name(dtype)
+                ))?;
+                let shown = if d == exact::INF {
+                    "inf".to_string()
+                } else {
+                    exact::fmt_scaled(d, scale)
+                };
+                let ok = d != exact::INF && exact::range_le_decimal(d, scale, *bp, *bk);
+                (shown, idx, ok)
             };
-            let ok = d != exact::INF && exact::range_le_decimal(d, scale, *bp, *bk);
             let observed = Json::Obj(vec![
                 ("identical".into(), Json::Bool(identical)),
                 ("max_ulp".into(), Json::Null),
@@ -534,8 +539,18 @@ pub struct VerifyReport {
 }
 
 /// Mirror of Python `verify` (content checks; signatures reported, not
-/// cryptographically checked — see envelope module docs).
+/// cryptographically checked unless [`verify_with_key`] is used).
 pub fn verify(env: &Json) -> VerifyReport {
+    verify_inner(env, envelope::authenticate(env))
+}
+
+/// Verify content and, with the `sig` feature, DSSE signatures under `pk`.
+#[cfg(feature = "sig")]
+pub fn verify_with_key(env: &Json, pk: &[u8; 32]) -> VerifyReport {
+    verify_inner(env, envelope::authenticate_with_key(env, pk))
+}
+
+fn verify_inner(env: &Json, auth: &'static str) -> VerifyReport {
     let (st, _body) = match envelope::open_envelope(env) {
         Ok(v) => v,
         Err(e) => {
@@ -548,7 +563,6 @@ pub fn verify(env: &Json) -> VerifyReport {
             }
         }
     };
-    let auth = envelope::authenticate(env);
     let mut errors: Vec<String> = Vec::new();
     if auth == "invalid" {
         errors.push("V010 a signature claiming a trusted keyid does not verify".into());

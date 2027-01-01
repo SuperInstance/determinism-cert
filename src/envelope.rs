@@ -4,13 +4,11 @@
 //! envelope v2, shipped with `determinism-cert` on PyPI) rule-for-rule:
 //! same payload/statement types, same error codes, same value discipline
 //! (no floats; integers within 2^53-1; canonical issuing serialisation).
-//! Signature *production and cryptographic checking* are out of scope for
-//! this zero-dep crate (no Ed25519): envelopes issued here carry an empty
-//! `signatures` list, which the format explicitly allows (Python reports
-//! such documents as `unsigned`). A document that does carry signatures
-//! verifies structurally and content-wise here, but authenticity is
-//! reported as `untrusted` — use the Python sibling or DSSE tooling to
-//! authenticate signatures.
+//! Default issuance stays unsigned (`signatures: []`). Without a trusted
+//! key, a document that carries signatures verifies structurally and
+//! content-wise, and authenticity is reported as `untrusted`. With the
+//! optional `sig` feature and a trusted Ed25519 public key, DSSE PAE
+//! signatures are checked and a matching signature reports `verified`.
 
 use crate::base64;
 use crate::json::{check_exact_doc, parse_json, Json};
@@ -133,9 +131,23 @@ pub fn open_envelope(env: &Json) -> Result<(Json, Vec<u8>), String> {
     Ok((st, body))
 }
 
+/// DSSE Pre-Authentication Encoding: `"DSSEv1" SP LEN(type) SP type SP LEN(body) SP body`.
+pub fn pae(payload_type: &str, body: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend_from_slice(b"DSSEv1 ");
+    out.extend_from_slice(payload_type.len().to_string().as_bytes());
+    out.push(b' ');
+    out.extend_from_slice(payload_type.as_bytes());
+    out.push(b' ');
+    out.extend_from_slice(body.len().to_string().as_bytes());
+    out.push(b' ');
+    out.extend_from_slice(body);
+    out
+}
+
 /// Authenticity assessment without crypto (see module docs): empty
 /// signatures -> "unsigned"; present -> "untrusted" (cannot be cryptographically
-/// checked by this crate) unless malformed -> "invalid".
+/// checked without a trusted key) unless malformed -> "invalid".
 pub fn authenticate(env: &Json) -> &'static str {
     let sigs = match env.get("signatures").and_then(|v| v.as_array()) {
         Some(s) => s,
@@ -152,6 +164,87 @@ pub fn authenticate(env: &Json) -> &'static str {
         }
     }
     "untrusted"
+}
+
+/// With a trusted Ed25519 public key, present signatures are checked over
+/// the DSSE PAE. At least one valid signature under `pk` yields `verified`.
+/// A structurally valid signature that does not verify yields `invalid`.
+#[cfg(feature = "sig")]
+pub fn authenticate_with_key(env: &Json, pk: &[u8; 32]) -> &'static str {
+    let sigs = match env.get("signatures").and_then(|v| v.as_array()) {
+        Some(s) => s,
+        None => return "invalid",
+    };
+    if sigs.is_empty() {
+        return "unsigned";
+    }
+    let payload_b64 = match env.get("payload").and_then(|v| v.as_str()) {
+        Some(p) => p,
+        None => return "invalid",
+    };
+    let body = match base64::decode(payload_b64) {
+        Ok(b) => b,
+        Err(_) => return "invalid",
+    };
+    let pty = env
+        .get("payloadType")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let msg = pae(pty, &body);
+    let mut any_ok = false;
+    for s in sigs {
+        let Some(sig_b64) = s.get("sig").and_then(|v| v.as_str()) else {
+            return "invalid";
+        };
+        let raw = match base64::decode(sig_b64) {
+            Ok(b) => b,
+            Err(_) => return "invalid",
+        };
+        if raw.len() != 64 {
+            return "invalid";
+        }
+        let mut sig = [0u8; 64];
+        sig.copy_from_slice(&raw);
+        if crate::ed25519::verify(pk, &msg, &sig) {
+            any_ok = true;
+        }
+    }
+    if any_ok {
+        "verified"
+    } else {
+        "invalid"
+    }
+}
+
+/// Attach one Ed25519 signature over the DSSE PAE. Default `seal` stays unsigned.
+#[cfg(feature = "sig")]
+pub fn sign_envelope(env: &Json, secret: &[u8; 32]) -> Result<Json, String> {
+    let payload_b64 = env
+        .get("payload")
+        .and_then(|v| v.as_str())
+        .ok_or("E005 payload is not UTF-8 JSON")?;
+    let body = base64::decode(payload_b64)?;
+    let pty = env
+        .get("payloadType")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| format!("E003 payloadType must be {PAYLOAD_TYPE}"))?;
+    let msg = pae(pty, &body);
+    let sig = crate::ed25519::sign(secret, &msg);
+    let pk = crate::ed25519::public_key(secret);
+    let keyid = pk.iter().map(|b| format!("{b:02x}")).collect::<String>();
+    let sig_obj = Json::Obj(vec![
+        ("keyid".into(), Json::Str(keyid)),
+        ("sig".into(), Json::Str(base64::encode(&sig))),
+    ]);
+    let mut fields: Vec<(String, Json)> = env
+        .as_obj()
+        .ok_or("E010 envelope is not a JSON object")?
+        .iter()
+        .filter(|(k, _)| k != "signatures")
+        .cloned()
+        .collect();
+    fields.push(("signatures".into(), Json::Arr(vec![sig_obj])));
+    Ok(Json::Obj(fields))
 }
 
 /// The envelope file rendering used by the Python CLI: sorted keys,

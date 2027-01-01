@@ -4,4 +4,13 @@ version = 3
 
 [[package]]
 name = "determinism-cert"
-version = "0.1.4"
+version = "0.2.0"
+dependencies = [
+ "dyadic-exact",
+]
+
+[[package]]
+name = "dyadic-exact"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "463a1fd36e99370a016b9d5feebddd6621cdd903992d62f2c1d807d6999014cc"

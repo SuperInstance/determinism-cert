@@ -5,9 +5,13 @@
 //! ULP metric: float order keys are IEEE bit-magnitude keys (total-order
 //! trick), so distances are exact integer arithmetic — no float rounding.
 //! Abs metric: exact rationals for f16 and integer dtypes (any f16 value is
-//! `n * 2^-24` with `|n| < 2^41`); f32/f64 abs re-derivation is the
-//! documented 0.1.0 gap (E070) — the Python sibling covers it.
+//! `n * 2^-24` with `|n| < 2^41`). f32/f64 abs re-derivation decodes bits
+//! through dyadic-exact 0.1.0 and compares the exact dyadic difference to
+//! the decimal bound. The f32/f64 bitwise and ulp decode paths are
+//! unchanged from 0.1.4 (`n: 0`, mantissa-only ulp order keys).
 
+use crate::bigint::{self, Wide};
+use dyadic_exact::format;
 use std::vec::Vec;
 
 pub const MAX_EMBED_BYTES: usize = 16 * 1024 * 1024;
@@ -334,4 +338,166 @@ pub fn pow10(k: u32) -> u128 {
         v = v.saturating_mul(10);
     }
     v
+}
+
+/// Exact f32/f64 abs re-derivation. Returns `(shown, worst_index, within_bound)`.
+/// `shown` is `"inf"` or a reduced `p/q` fraction. FAIL (`within_bound == false`)
+/// is a certifiable result, not an error.
+pub fn abs_f32_f64(
+    dt: DType,
+    outputs: &[&[u8]],
+    bp: u128,
+    bk: u32,
+) -> Result<(String, Option<usize>, bool), String> {
+    if dt != DType::F32 && dt != DType::F64 {
+        return Err(String::from(
+            "E070 abs_f32_f64 is only defined for f32 and f64",
+        ));
+    }
+    let mut cols: Vec<Vec<WideElem>> = Vec::with_capacity(outputs.len());
+    for o in outputs {
+        cols.push(decode_wide(dt, o)?);
+    }
+    if cols.is_empty() {
+        return Ok(("0/1".into(), None, true));
+    }
+    let n = cols[0].len();
+    let mut best_mag = bigint::Big::zero();
+    let mut best_exp: i32 = 0;
+    let mut best_inf = false;
+    let mut where_i: Option<usize> = None;
+    for i in 0..n {
+        let col: Vec<&WideElem> = cols.iter().map(|c| &c[i]).collect();
+        let (mag, exp, inf) = wide_column_range(&col);
+        let replace = where_i.is_none()
+            || (inf && !best_inf)
+            || (!inf && !best_inf && mag_gt(&mag, exp, &best_mag, best_exp));
+        if replace {
+            best_mag = mag;
+            best_exp = exp;
+            best_inf = inf;
+            where_i = Some(i);
+        }
+    }
+    if !best_inf && best_mag.is_zero() {
+        return Ok((
+            "0/1".into(),
+            None,
+            bigint::mag_le_decimal(&best_mag, 0, bp, bk),
+        ));
+    }
+    if best_inf {
+        return Ok(("inf".into(), where_i, false));
+    }
+    let shown = bigint::fmt_mag_frac(&best_mag, best_exp);
+    let ok = bigint::mag_le_decimal(&best_mag, best_exp, bp, bk);
+    Ok((shown, where_i, ok))
+}
+
+enum WideElem {
+    Nan,
+    InfP,
+    InfN,
+    Fin(Wide),
+}
+
+fn decode_wide(dt: DType, raw: &[u8]) -> Result<Vec<WideElem>, String> {
+    let size = itemsize(dt);
+    if raw.len() % size != 0 {
+        return Err(String::from(
+            "E065 byte length is not a multiple of the item size",
+        ));
+    }
+    let mut out = Vec::with_capacity(raw.len() / size);
+    for chunk in raw.chunks(size) {
+        out.push(match dt {
+            DType::F32 => {
+                let bits = u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+                match format::from_f32_bits(bits) {
+                    Ok(d) => WideElem::Fin(Wide::from_dyadic(d.mantissa(), d.exponent())),
+                    Err(_) => {
+                        let mag = bits & 0x7fffff;
+                        let neg = bits >> 31 != 0;
+                        if mag != 0 {
+                            WideElem::Nan
+                        } else if neg {
+                            WideElem::InfN
+                        } else {
+                            WideElem::InfP
+                        }
+                    }
+                }
+            }
+            DType::F64 => {
+                let bits = u64::from_le_bytes(chunk.try_into().unwrap());
+                match format::from_f64_bits(bits) {
+                    Ok(d) => WideElem::Fin(Wide::from_dyadic(d.mantissa(), d.exponent())),
+                    Err(_) => {
+                        let mag = bits & 0xfffffffffffff;
+                        let neg = bits >> 63 != 0;
+                        if mag != 0 {
+                            WideElem::Nan
+                        } else if neg {
+                            WideElem::InfN
+                        } else {
+                            WideElem::InfP
+                        }
+                    }
+                }
+            }
+            _ => unreachable!(),
+        });
+    }
+    Ok(out)
+}
+
+fn wide_column_range(col: &[&WideElem]) -> (bigint::Big, i32, bool) {
+    let all_nan = col.iter().all(|e| matches!(e, WideElem::Nan));
+    if all_nan {
+        return (bigint::Big::zero(), 0, false);
+    }
+    if col.iter().any(|e| matches!(e, WideElem::Nan)) {
+        return (bigint::Big::zero(), 0, true);
+    }
+    let infs: Vec<&&WideElem> = col
+        .iter()
+        .filter(|e| !matches!(e, WideElem::Fin(_)))
+        .collect();
+    if !infs.is_empty() {
+        let same = infs.windows(2).all(|w| same_inf(w[0], w[1]));
+        if same && infs.len() == col.len() {
+            return (bigint::Big::zero(), 0, false);
+        }
+        return (bigint::Big::zero(), 0, true);
+    }
+    let mut min = match col[0] {
+        WideElem::Fin(w) => w.clone(),
+        _ => unreachable!(),
+    };
+    let mut max = min.clone();
+    for e in col.iter().skip(1) {
+        let WideElem::Fin(w) = e else { unreachable!() };
+        if w.cmp_val(&min) == core::cmp::Ordering::Less {
+            min = w.clone();
+        }
+        if w.cmp_val(&max) == core::cmp::Ordering::Greater {
+            max = w.clone();
+        }
+    }
+    let (mag, exp) = bigint::abs_diff(&max, &min);
+    (mag, exp, false)
+}
+
+fn same_inf(a: &WideElem, b: &WideElem) -> bool {
+    matches!(
+        (a, b),
+        (WideElem::InfP, WideElem::InfP) | (WideElem::InfN, WideElem::InfN)
+    )
+}
+
+fn mag_gt(a: &bigint::Big, ae: i32, b: &bigint::Big, be: i32) -> bool {
+    let e = ae.min(be);
+    let am = a.shl_bits((ae - e) as u32);
+    let bm = b.shl_bits((be - e) as u32);
+    am.cmp_limbs(&bm) == core::cmp::Ordering::Greater
 }

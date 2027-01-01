@@ -1,7 +1,7 @@
-//! dcert — zero-dep CLI for cert-envelope v2 determinism certificates.
+//! dcert — CLI for cert-envelope v2 determinism certificates.
 //!
 //! dcert issue BODY.json -o CERT.json [--tape PATH] [--from-results]
-//! dcert verify CERT.json [...] [--require-signature]
+//! dcert verify CERT.json [...] [--require-signature] [--trusted-key HEX]
 //! dcert merge A.json B.json -o OUT.json
 //! dcert explain CERT.json
 //!
@@ -12,6 +12,7 @@
 //! carry `values_file` instead of `output_sha256`/`values_b64`: the file is
 //! read, SHA-256'd, and (for ulp/abs claims) embedded. Paths resolve
 //! relative to the body file's directory.
+#![forbid(unsafe_code)]
 //!
 //! Exit codes (unified in 0.1.2 — one mapping): 0 ok; 1 verification
 //! failure or SEMANTIC merge failure (E700 digest conflict and M060/M061
@@ -97,6 +98,8 @@ fn cmd_issue(args: &[String]) -> i32 {
     let mut body_path: Option<&String> = None;
     let mut out: Option<&String> = None;
     let mut tape_path: Option<&String> = None;
+    #[cfg(feature = "sig")]
+    let mut sign_key: Option<&String> = None;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -107,6 +110,11 @@ fn cmd_issue(args: &[String]) -> i32 {
             "--tape" => {
                 i += 1;
                 tape_path = args.get(i);
+            }
+            #[cfg(feature = "sig")]
+            "--sign-key" => {
+                i += 1;
+                sign_key = args.get(i);
             }
             "--from-results" => {} // accepted alias; body follows as positional
             s if !s.starts_with('-') => body_path = Some(&args[i]),
@@ -140,6 +148,19 @@ fn cmd_issue(args: &[String]) -> i32 {
         Ok(v) => v,
         Err(e) => return fail(e),
     };
+    #[cfg(feature = "sig")]
+    let mut env = env;
+    #[cfg(feature = "sig")]
+    if let Some(sk_hex) = sign_key {
+        let sk = match parse_hex32(sk_hex) {
+            Ok(k) => k,
+            Err(e) => return fail(e),
+        };
+        env = match envelope::sign_envelope(&env, &sk) {
+            Ok(v) => v,
+            Err(e) => return fail(e),
+        };
+    }
     if let Err(e) = write_text(o, &envelope::render_envelope_file(&env)) {
         return fail(e);
     }
@@ -170,10 +191,17 @@ fn cmd_issue(args: &[String]) -> i32 {
 fn cmd_verify(args: &[String]) -> i32 {
     let mut files: Vec<String> = Vec::new();
     let mut require_sig = false;
+    #[cfg(feature = "sig")]
+    let mut trusted_key: Option<&String> = None;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "--require-signature" => require_sig = true,
+            #[cfg(feature = "sig")]
+            "--trusted-key" => {
+                i += 1;
+                trusted_key = args.get(i);
+            }
             s if !s.starts_with('-') => files.push(s.to_string()),
             _ => {
                 eprintln!("usage: dcert verify CERT.json [...] [--require-signature]");
@@ -186,6 +214,14 @@ fn cmd_verify(args: &[String]) -> i32 {
         eprintln!("usage: dcert verify CERT.json [...] [--require-signature]");
         return 2;
     }
+    #[cfg(feature = "sig")]
+    let trusted = match trusted_key {
+        Some(h) => match parse_hex32(h) {
+            Ok(k) => Some(k),
+            Err(e) => return fail(e),
+        },
+        None => None,
+    };
     let (mut code, mut saw_fail, mut saw_nosig) = (0, false, false);
     for f in &files {
         let text = match read_text(f) {
@@ -196,7 +232,20 @@ fn cmd_verify(args: &[String]) -> i32 {
             Ok(v) => v,
             Err(e) => return fail(format!("E005 {f}: {e}")),
         };
-        let rep = cert::verify(&doc);
+        let rep = {
+            #[cfg(feature = "sig")]
+            {
+                if let Some(pk) = trusted {
+                    cert::verify_with_key(&doc, &pk)
+                } else {
+                    cert::verify(&doc)
+                }
+            }
+            #[cfg(not(feature = "sig"))]
+            {
+                cert::verify(&doc)
+            }
+        };
         println!(
             "{f}: {} authenticity={} decision={} strength={}",
             if rep.ok { "OK" } else { "INVALID" },
@@ -311,18 +360,32 @@ fn fail(e: impl std::fmt::Display) -> i32 {
     2
 }
 
+#[cfg(feature = "sig")]
+fn parse_hex32(s: &str) -> Result<[u8; 32], String> {
+    if s.len() != 64 || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("trusted/sign key must be 64 hex characters (32 bytes)".into());
+    }
+    let mut out = [0u8; 32];
+    for i in 0..32 {
+        out[i] = u8::from_str_radix(&s[2 * i..2 * i + 2], 16)
+            .map_err(|_| "trusted/sign key must be 64 hex characters (32 bytes)")?;
+    }
+    Ok(out)
+}
+
 const USAGE: &str = r#"dcert — determinism certificates (cert-envelope v2 / determinism-cert/2)
 
 USAGE:
-    dcert issue BODY.json -o CERT.json [--tape PATH] [--from-results]
-    dcert verify CERT.json [...] [--require-signature]
+    dcert issue BODY.json -o CERT.json [--tape PATH] [--from-results] [--sign-key HEX]
+    dcert verify CERT.json [...] [--require-signature] [--trusted-key HEX]
     dcert merge A.json B.json -o OUT.json
     dcert explain CERT.json
     dcert --version | --help
 
 EXIT CODES: 0 ok; 1 verification failure or semantic merge failure
 (E700 conflict, M060/M061 refusal); 2 usage, I/O, or body content
-validation at issue; 3 unsigned under --require-signature."#;
+validation at issue; 3 unsigned under --require-signature.
+--sign-key and --trusted-key require the optional cargo feature `sig`."#;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();

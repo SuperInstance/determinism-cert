@@ -2,11 +2,13 @@
 
 ## What this crate is
 
-The Rust (zero-dependency) issuer/verifier of the **cert-envelope v2 /
+The Rust issuer/verifier of the **cert-envelope v2 /
 `determinism-cert/2`** certificate format defined and published by this
 repository's Python package. One format, two ecosystems: the sibling
 relationships are deliberate (same family: PyPI `determinism-cert`,
 crates.io `determinism-cert`, repo `SuperInstance/determinism-cert`).
+0.2.0 has no third-party crates. It composes published dyadic-exact 0.1.0
+for f32/f64 abs decode.
 
 ## Format origin
 
@@ -99,6 +101,10 @@ CUDA 13.5, driver 595.113):
   (`src/schema.rs`, MIT, zero-dep); canonical emitter and `check_exact`
   written here to match the Python `_envelope.canonical_json` /
   `check_no_floats` byte-for-byte.
+- `src/sha512.rs` and `src/ed25519.rs` — written for 0.2.0 from FIPS 180-4
+  and RFC 8032. RFC 8032 §7.1 vectors are embedded as test data.
+- f32/f64 abs decode composes published dyadic-exact 0.1.0
+  (`format::from_f32_bits` / `format::from_f64_bits`).
 
 ## Relationship to the PyPI sibling — documented decisions
 
@@ -107,8 +113,9 @@ CUDA 13.5, driver 595.113):
    `rust/` in this repo. Version numbers are independent per ecosystem.
 2. This crate does NOT add a parallel schema (`determinism-cert/v1` was
    dropped in favour of the sibling's existing format).
-3. Unsigned issuance is intentional for 0.1.0 (see README); the format
-   itself defines how to add DSSE signatures without a schema change.
+3. Unsigned issuance remains the default in 0.2.0 (see README). The format
+   itself defines how to add DSSE signatures without a schema change. The
+   optional `sig` feature vendors Ed25519 verification of those signatures.
 4. GPU arch, cuBLASLt/CUDA versions, algorithm and batch sizes are carried
    in `artefact.name` + `device.platform` + `provenance` — the vLLM/
    FlashInfer-derived recording discipline from the L1 report — because the
