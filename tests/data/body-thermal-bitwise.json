@@ -1,0 +1,43 @@
+{
+ "artefact": {
+  "by_construction": false,
+  "count": 262144,
+  "dtype": "f16",
+  "name": "baseline_M512_qproj"
+ },
+ "claim": {
+  "bound": null,
+  "class": "bitwise"
+ },
+ "devices": [
+  {
+   "id": "cold-tj45.062",
+   "output_sha256": "ac19e812b6b035542e87c98920a0519cad09efadb9330bf5e6a6ae8b453d31d1",
+   "platform": "NVIDIA Thor (sm_110a), driver 595.113, cuBLASLt 131100, CUDA 13050, GPC 1575 MHz, Tj 45.062 C (cold sample)"
+  },
+  {
+   "id": "peak-tj73.25",
+   "output_sha256": "ac19e812b6b035542e87c98920a0519cad09efadb9330bf5e6a6ae8b453d31d1",
+   "platform": "NVIDIA Thor (sm_110a), driver 595.113, cuBLASLt 131100, CUDA 13050, GPC 1575 MHz, Tj 73.25 C (cooldown peak sample)"
+  }
+ ],
+ "fixture_kind": "measured",
+ "provenance": {
+  "bit_comparisons": 299892736,
+  "bit_flips": 0,
+  "commit": "SuperInstance/thor-metal 54f8888",
+  "distinct_output_hashes": 1,
+  "freq_khz_held": [
+   "1575000",
+   "315000"
+  ],
+  "gemm": "cuBLASLt 131100 NVFP4 q_proj_L0 M=512 N=512 K=3072, D FP16, compute 32F",
+  "records": "sweep1_full.csv line cold/45062 mC and sweep.csv line cooldown/73250 mC, sha column",
+  "report": "fleet-handoff/reports/groundbreaking-experiments.md#9",
+  "sweep": "cold -> heat -> plateau -> cooldown, two full sweeps; 143 samples, 1144 GEMM runs",
+  "thermal_envelope_Tj_C": [
+   "45.062",
+   "73.25"
+  ]
+ }
+}

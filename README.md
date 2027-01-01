@@ -1,132 +1,97 @@
-# determinism-cert
+# determinism-cert (Rust crate)
 
-A portable certificate that a training/eval artefact is **consistent
-across the devices claimed** — where *consistent* is **claim-classed**.
-Every certificate names its claim class:
+Zero-dependency Rust issuer/verifier for the **cert-envelope v2**
+determinism certificate format shared with the Python sibling package
+[`determinism-cert`](https://pypi.org/project/determinism-cert/) — the
+format this repository's Python `src/determinism_cert/` package ships.
 
-- `bit-identical` — every device reported exactly the same values
-  (and therefore the same SHA-256 digest of those values); or
-- `bounded-agreement` — devices agreed within a **declared bound**:
-  `max_abs_error` or `ulps` (ULPs are float64 ULPs of the recorded
-  values, the larger operand's ULP). The observed divergence is
-  recorded in the certificate; the verifier re-derives it.
+A certificate answers one question: *do the recorded outputs of one
+artefact agree across the devices/records claimed, under a named claim
+class?* The verifier **re-derives** the verdict from the values inside the
+certificate; the stored verdict is checked (V020), never trusted.
 
-Bit identity is the strongest class, not the only one. A certificate
-never says merely "deterministic": it says which claim survived, and
-the verifier **re-derives the verdict from the per-device values**
-inside the certificate — the stored verdict is checked, never trusted.
-Tampering with any value breaks the SHA-256 integrity field; a
-certificate with no `claim_class` fails schema validation.
+- Certificate wire form: in-toto **Statement v1** (`https://in-toto.io/Statement/v1`)
+  with predicateType
+  `https://github.com/SuperInstance/determinism-cert/predicate/v2`,
+  schema tag `determinism-cert/2`, carried in a DSSE envelope
+  (`payloadType: application/vnd.in-toto+json`).
+- Claim classes: `bitwise` (bit-identical), `ulp` (within N output-ULP),
+  `abs` (within a declared absolute error). FAIL verdicts are certifiable
+  results, not errors — a certificate of divergence is still valid.
 
-## The in-toto check (done first, binding)
+## CLI
 
-**Question:** can an in-toto attestation predicate already carry a
-cross-device equality claim, making a new envelope unnecessary?
-
-**Outcome: yes.** An in-toto Statement (`_type:
-https://in-toto.io/Statement/v1`) dispatches on a `predicateType` URI
-and carries an arbitrary structured `predicate`; custom predicate
-types are a normal, documented use of the framework (alongside the
-standard SLSA/SPDX/CycloneDX types), and DSSE/cosign tooling signs and
-verifies any of them. So determinism-cert ships **as that predicate
-plus a verifier, not a new envelope**:
-
-- predicate type: `https://superinstance.dev/attestation/determinism/v1`
-- the predicate is the determinism-cert certificate itself;
-- `determinism_cert.to_intoto_statement(cert)` wraps it (subject =
-  the certificate's integrity hash), and
-  `verify_intoto_statement(stmt)` unwraps and verifies it, rejecting
-  any other predicateType.
-
-The native JSON form and the in-toto form are the same object; sign
-the in-toto form with your usual DSSE/cosign tooling if you need
-issuer authenticity (see Non-claims).
-
-## Envelope
-
-The certificate envelope mirrors the sibling `device-fit-cert`
-envelope (same release window): versioned JSON with `schema` /
-`schema_version` (`determinism-cert` / `1.0`), a `claim_class` field,
-a `subject`, a `measurements` payload (here: per-device `name`,
-`values`, `sha256`), a re-derived `verdict`, and an `integrity`
-SHA-256 over the canonicalised certificate. *Reconciliation point:*
-device-fit-cert was still being built in parallel when this envelope
-was frozen; if its final field names differ in detail, the mapping is
-a rename in `core._schema_errors`/`issue`, not a redesign.
-
-## Fixtures (recorded data, shipped in `fixtures/`)
-
-1. **Positive — integer-lattice training.** Integer state trajectory
-   (`state_bits_per_100`, counters included) reported identically in
-   the paper-09 experiment files for VM, Thor, ProArt, Oracle and
-   Orin, each carrying checksum `c5f49c25a695a2e6`. (The float loss
-   curve in the same files differs in last-ULP digits and is *not*
-   part of the certified values; the programme summary listed the
-   fifth device as Uno Q — the fixture follows the experiment files.) Verifies PASS at `bit-identical`.
-   **Honesty note:** integer arithmetic is bit-identical *by
-   construction* — this fixture demonstrates the verifier, it is not
-   a finding about training in general.
-2. **Negative control — float32 underflow.** Halving the smallest
-   normal float32: IEEE devices keep the denormal
-   5.877471754111438e-39, a flush-to-zero device reports 0.0
-   (paper-13-style underflow). It **FAILs `bit-identical`**, FAILs
-   `bounded-agreement` at max_abs_error 1e-40 (tighter than its actual
-   divergence), and PASSes only at a looser bound (1e-38) — the real
-   proof that the verifier discriminates.
-
-## Install
-
-```bash
-pip install determinism-cert                   # installs the `determinism-cert` console script
-# or run without installing:
-PYTHONPATH=src python3 -m determinism_cert --help
+```text
+dcert issue BODY.json -o CERT.json [--tape PATH]     # also: --from-results alias
+dcert verify CERT.json [...] [--require-signature]
+dcert merge A.json B.json -o OUT.json                 # semantic failure -> exit 1
+dcert explain CERT.json
+dcert --version | --help                                # name semver / usage, rc 0
 ```
+
+Value discipline (0.1.2 boundary): floats and integers beyond 2^53-1 are
+refused (E030/E031) in every field the verifier re-derives numerically —
+`claim`, `verdict`, `artefact`, `devices` (incl. per-device values),
+`control`. They are **allowed** inside free-form subtrees rooted at a
+`provenance` or `annotations` key (any depth) — timing values like
+`"timings_s": {"thor": 0.199}` are metadata, not claim data. Canonical
+rendering of such floats is byte-stable in the normal operating range
+(~1e-6..1e15); certificates the Python sibling must verify should still use
+decimal strings (Python's own `check_no_floats` refuses all floats).
+
+`BODY.json` is the fleet results block: the predicate without
+`schema`/`verdict` — `claim`, `artefact {name,dtype,count,by_construction}`,
+`fixture_kind`, optional `provenance`, `devices` (>= 2 of
+`id/platform/output_sha256/[values_b64]`), optional `control`. A device may
+use `values_file` instead: the file is read, SHA-256'd and (for `ulp`/`abs`)
+embedded. `--tape` appends a hash-chained witness line
+(`{seq,ts,measurement,prev_hash,sha256}`, the fleet tape format copied from
+`fleet-evidence`, see PROVENANCE).
+
+Exit codes (one unified mapping since 0.1.2): **0** ok; **1** verification
+failure or semantic merge failure — E700 digest conflict **and** M060/M061
+merge refusals both exit 1 (`CONFLICT: …` on stderr); **2** usage, I/O, or
+body content validation at issue (E005/E010/E030/E060 …); **3** content-ok
+but no trusted signature under `--require-signature`.
+
+## Library
+
+```rust
+use determinism_cert::{cert, json::parse_json};
+let body = parse_json(&std::fs::read_to_string("body.json")?)?;
+let (envelope, payload_bytes) = cert::issue(&body)?;
+let report = cert::verify(&envelope);
+assert_eq!(report.decision.as_deref(), Some("PASS"));
+```
+
+## 0.1.0 scope vs the Python sibling (honest limits)
+
+- **No Ed25519 (zero deps).** Envelopes issue unsigned (`signatures: []`,
+  which the format allows; Python reports `unsigned`). Signatures present
+  are reported `untrusted` and are **not** cryptographically checked —
+  authenticate with the Python sibling or DSSE/cosign tooling. Adding
+  signature verification is the planned 0.2.0 (would need a crypto dep or
+  a vendored port; the fleet convention is to gate that behind an optional
+  cargo feature).
+- **`abs` re-derivation**: exact for `f16` and integer dtypes; `f32`/`f64`
+  abs claims return `E070` (no bignum rationals yet) — use the Python
+  sibling. `bitwise` and `ulp` are exact for all dtypes (ULP order keys are
+  pure bit arithmetic).
+- Bound decimals are capped (18 digits) so every exact comparison stays
+  inside u128.
+- Device ids, digests, subjects, canonical payload bytes and every error
+  code (`E0xx`, `V0xx`, `DC1xx`) match the Python implementation, so an
+  envelope issued here round-trips through `determinism-cert verify` there.
 
 ## Tests
 
-```bash
-python3 -m pytest -q tests
-```
+`tests/real_fixtures.rs` asserts exact verdicts on four transcribed
+**real fleet measurements** from the Jetson Thor fleet (see PROVENANCE for
+artifact paths and commits): the k=0 ULP NVFP4 certificate, the thermal
+sweep (0 flips / 299,892,736 comparisons), a bitwise FAIL counterexample,
+and the cross-device Thor CPU ≡ UNO Q certificate — plus merge/conflict
+and tamper-detection behaviour.
 
-## Use
+## License
 
-```bash
-determinism-cert verify path/to/cert.json
-determinism-cert issue path/to/measurement.json > cert.json
-determinism-cert intoto path/to/cert.json > statement.json
-determinism-cert verify statement.json   # in-toto form verifies too
-```
-
-```python
-from determinism_cert import verify_certificate, load_json
-r = verify_certificate(load_json("cert.json"))
-r.ok, r.derived_verdict, r.checks, r.errors
-```
-
-The fixture certificates ship inside the package, so they are reachable from
-an installed copy:
-
-```python
-from determinism_cert import fixture_path, load_json, verify_certificate
-cert = load_json(fixture_path("integer-lattice.cert.json"))
-verify_certificate(cert).derived_verdict   # 'PASS'
-```
-
-Runnable examples: `examples/verify_fixtures.py` and
-`examples/make_cert.py`. Agents: read `AGENTS.md`.
-
-## Non-claims
-
-- Integrity is SHA-256 **tamper evidence, not a signature**: anyone
-  who can edit the file can re-issue a hash. Issuer authenticity
-  belongs to the DSSE/in-toto signing layer, out of scope here.
-- The **measurement harness** (running the artefact on devices) is
-  deliberately not in this package — per the split ruling it is a
-  future crate, held until someone other than the builder runs it on
-  their own artefact on two devices. This package certifies and
-  verifies recorded measurements.
-- `ulps` bounds are float64 ULPs of the recorded JSON values.
-
-## Licence
-
-MIT.
+MIT — the full text ships in `LICENSE-MIT`.

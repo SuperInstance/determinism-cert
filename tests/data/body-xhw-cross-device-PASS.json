@@ -1,0 +1,32 @@
+{
+ "artefact": {
+  "by_construction": false,
+  "count": 4096,
+  "dtype": "f16",
+  "name": "D_exact_qproj_L0_M8"
+ },
+ "claim": {
+  "bound": null,
+  "class": "bitwise"
+ },
+ "devices": [
+  {
+   "id": "thor-cpu",
+   "output_sha256": "296de0d00a2a55dc05d673c07d312da007ce1756a2b716ff556dfd35dff222a7",
+   "platform": "NVIDIA Thor CPU (aarch64), Python 3.12.3, exact FP16 arithmetic"
+  },
+  {
+   "id": "unoq-board-1",
+   "output_sha256": "296de0d00a2a55dc05d673c07d312da007ce1756a2b716ff556dfd35dff222a7",
+   "platform": "UNO Q board, Python 3.13.5, host 192.168.0.92, exact FP16 arithmetic on received dump"
+  }
+ ],
+ "fixture_kind": "measured",
+ "provenance": {
+  "commit": "SuperInstance/thor-metal b6585b0",
+  "finding": "Thor CPU and UNO Q board produced bit-identical exact FP16 outputs (sha256_D_exact 296de0d0...)",
+  "inputs_sha256": "A_packed.bin + B_packed.bin shipped over the wire from Thor to UNO Q",
+  "records": "xhw-tape seq1 (thor-cpu) and seq2 (unoq-board-1)",
+  "report": "fleet-handoff/reports/groundbreaking-experiments.md#9/xhw witness"
+ }
+}

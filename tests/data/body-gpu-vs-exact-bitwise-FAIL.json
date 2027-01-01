@@ -1,0 +1,32 @@
+{
+ "artefact": {
+  "by_construction": false,
+  "count": 4096,
+  "dtype": "f16",
+  "name": "D_qproj_L0_M8"
+ },
+ "claim": {
+  "bound": null,
+  "class": "bitwise"
+ },
+ "devices": [
+  {
+   "id": "thor-gpu-cublaslt",
+   "output_sha256": "5a0fa4040a4f96b4e2db98839f73c28f2b7cfcbc801160b5382fb4aaac0f838f",
+   "platform": "NVIDIA Thor (sm_110a), driver 595.113, cuBLASLt 131100, CUDA 13050, GPC 1575 MHz, cuBLASLt NVFP4 GEMM output"
+  },
+  {
+   "id": "thor-cpu-exact",
+   "output_sha256": "296de0d00a2a55dc05d673c07d312da007ce1756a2b716ff556dfd35dff222a7",
+   "platform": "NVIDIA Thor CPU (aarch64), Python 3.12.3, exact FP16 arithmetic"
+  }
+ ],
+ "fixture_kind": "measured",
+ "provenance": {
+  "commit": "SuperInstance/thor-metal b6585b0",
+  "finding": "1/4096 FP16 elements differ between cuBLASLt NVFP4 GPU output and bit-exact FP16 CPU recomputation (m=1,n=99, max 1 ULP, -0.1148681640625 vs -0.11480712890625)",
+  "fp32_context": "fleet counterexample headline: FP32 cublasSgemm NOT batch-invariant (0/6 prefix pairs bit-identical, maxdiff 5.4836e-06 M512-vs-M2048); per-run FP32 digests were not archived, so this fixture certifies the archived GPU-vs-exact bit mismatch instead",
+  "records": "thor-metal/cross-hardware-witness result_thor_cpu.json + board/xhw_result.json + xhw-tape seq1/seq2",
+  "report": "fleet-handoff/reports/groundbreaking-experiments.md#3 and #xhw"
+ }
+}
